@@ -115,6 +115,13 @@ require_once __DIR__ . '/src/ProductPresenter.php';
 $product_templates = new \TenUpTheme\ProductTemplates();
 $product_templates->init();
 
+// Emit Schema.org JSON-LD and scholarly citation meta tags.
+require_once __DIR__ . '/src/SchemaBuilder.php';
+require_once __DIR__ . '/src/CitationMetaBuilder.php';
+require_once __DIR__ . '/src/StructuredData.php';
+$structured_data = new \TenUpTheme\StructuredData();
+$structured_data->init();
+
 // Marginalia lab: a private copy of the homepage at /marginalia-lab/ for tuning the header drawing.
 require_once __DIR__ . '/src/MarginaliaLab.php';
 $marginalia_lab = new \TenUpTheme\MarginaliaLab();
