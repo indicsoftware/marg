@@ -32,13 +32,6 @@ final class SchemaBuilder {
 	 */
 	const CONTEXT = 'https://schema.org';
 
-	/**
-	 * Default Open Access license URL (CC BY 4.0).
-	 *
-	 * @var string
-	 */
-	const DEFAULT_OA_LICENSE = 'https://creativecommons.org/licenses/by/4.0/';
-
 	/* ---------------------------------------------------------------------
 	 * Canonical @id builders
 	 * ------------------------------------------------------------------- */
@@ -1174,19 +1167,20 @@ final class SchemaBuilder {
 	 * ------------------------------------------------------------------- */
 
 	/**
-	 * Open Access license URL (filterable).
+	 * Explicit reuse license URL, or empty when no license is recorded.
 	 *
 	 * @param int $post_id Product ID.
 	 * @return string
 	 */
 	public static function oa_license( $post_id = 0 ) {
 		/**
-		 * Filter the license URL emitted on Open Access PublicationIssue and ScholarlyArticle nodes.
+		 * Filter the reuse license URL for this free-to-read issue or article.
+		 * Reading access alone does not grant a reuse license.
 		 *
-		 * @param string $license Default CC BY 4.0 URL.
+		 * @param string $license Empty by default. Return a URL only for this post's confirmed license.
 		 * @param int    $post_id Product ID.
 		 */
-		return self::str( apply_filters( 'tenup_theme_schema_oa_license', self::DEFAULT_OA_LICENSE, (int) $post_id ) );
+		return self::str( apply_filters( 'tenup_theme_schema_oa_license', '', (int) $post_id ) );
 	}
 
 	/**

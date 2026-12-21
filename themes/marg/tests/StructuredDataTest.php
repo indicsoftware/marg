@@ -256,6 +256,7 @@ function find_node_by_type( array $graph, $type ) {
 require_once dirname( __DIR__ ) . '/src/ProductCategoryResolver.php';
 require_once dirname( __DIR__ ) . '/src/ProductTemplates.php';
 require_once dirname( __DIR__ ) . '/src/SiteChrome.php';
+require_once dirname( __DIR__ ) . '/src/TaxonomyInheritance.php';
 require_once dirname( __DIR__ ) . '/src/ProductPresenter.php';
 require_once dirname( __DIR__ ) . '/src/SchemaBuilder.php';
 require_once dirname( __DIR__ ) . '/src/CitationMetaBuilder.php';
@@ -501,21 +502,34 @@ $oa_mag_issue = find_node_by_type( $oa_mag_doc['@graph'], 'PublicationIssue' );
 same( 'Marg, Vol. 12 No. 3', $oa_mag_issue['name'], 'Placeholder issue name falls back to Marg, Vol. 12 No. 3' );
 same( '1959', $oa_mag_issue['datePublished'], 'Legacy magazine_details_year fallback' );
 same( true, $oa_mag_issue['isAccessibleForFree'], 'OA magazine isAccessibleForFree=true' );
-same( 'https://creativecommons.org/licenses/by/4.0/', $oa_mag_issue['license'], 'OA magazine CC BY 4.0 license' );
+same( false, array_key_exists( 'license', $oa_mag_issue ), 'Free-to-read issue has no default reuse license' );
 same( '0', $oa_mag_issue['offers'][0]['price'], 'OA digital offer price 0' );
 
-// Open Access article (310) without date -> must NOT fall back to WP post_date.
+// Free-to-read article (310) with an undated parent -> must NOT use WP post_date.
+$mock_posts[211] = new WP_Post( array( 'ID' => 211, 'post_type' => 'product', 'post_status' => 'publish', 'post_title' => 'Undated issue' ) );
+$mock_terms[211] = $mock_terms[210];
+$mock_meta[211]  = array( 'magazine_details_open_access' => '1' );
 $mock_posts[310]  = new WP_Post( array( 'ID' => 310, 'post_type' => 'product', 'post_status' => 'publish', 'post_title' => 'Open Essay </script><script>alert(1)</script>' ) );
 $mock_terms[310]  = array( 'product_cat' => array( new WP_Term( array( 'term_id' => 20, 'name' => 'Articles', 'slug' => 'articles', 'taxonomy' => 'product_cat' ) ) ) );
-$mock_fields[310] = array( 'article_details' => array( 'open_access' => true ) );
+$mock_meta[310]   = array( 'article_details_parent_publication' => array( 211 ) );
 ProductPresenter::flush();
 
 $oa_art_doc  = SchemaBuilder::document( SchemaBuilder::for_article( 310 ) );
 $oa_art_node = find_node_by_type( $oa_art_doc['@graph'], 'ScholarlyArticle' );
 same( true, $oa_art_node['isAccessibleForFree'], 'OA article isAccessibleForFree=true' );
-same( 'https://creativecommons.org/licenses/by/4.0/', $oa_art_node['license'], 'OA article CC BY 4.0 license' );
+same( false, array_key_exists( 'license', $oa_art_node ), 'Child article inherits read access, not a reuse license' );
 same( false, array_key_exists( 'datePublished', $oa_art_node ), 'Undated article omits datePublished instead of using WP post_date' );
 same( false, array_key_exists( 'encoding', $oa_art_node ), 'OA article omits encoding by default' );
+
+// Only the post with confirmed reuse rights receives a license.
+$approved_license = 'https://creativecommons.org/licenses/by/4.0/';
+$mock_filters['tenup_theme_schema_oa_license'][] = static function ( $license, $id ) use ( $approved_license ) {
+	return 211 === $id ? $approved_license : $license;
+};
+$licensed_issue = find_node_by_type( SchemaBuilder::document( SchemaBuilder::for_magazine( 211 ) )['@graph'], 'PublicationIssue' );
+same( $approved_license, $licensed_issue['license'], 'Explicit issue license for the licensed post' );
+same( false, array_key_exists( 'license', SchemaBuilder::article( 310 ) ), 'Explicit issue license is not inherited by the child' );
+unset( $mock_filters['tenup_theme_schema_oa_license'] );
 
 // Verify JSON_HEX_TAG XSS protection.
 $encoded = StructuredData::encode_json_ld( $oa_art_doc );
