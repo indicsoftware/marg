@@ -13,8 +13,8 @@
  *    password-protects restricted products at priority 999) and
  *    woocommerce_after_single_product are fired around the partial.
  *  - post_password_required() is honoured like content-single-product.php.
- *  - Product structured data (normally added on woocommerce_single_product_summary,
- *    which these templates do not fire) is generated explicitly.
+ *  - Schema.org structured data (ScholarlyArticle / PublicationIssue with native
+ *    offers) is emitted in wp_head by TenUpTheme\StructuredData.
  *
  * Partials receive $args = [ 'product_id' => int, 'product' => WC_Product ].
  *
@@ -67,9 +67,6 @@ while ( have_posts() ) :
 			?>
 		</div>
 		<?php
-		if ( function_exists( 'WC' ) && isset( WC()->structured_data ) && is_object( WC()->structured_data ) ) {
-			WC()->structured_data->generate_product_data( $marg_product );
-		}
 	}
 
 	/** This action is documented in woocommerce/templates/content-single-product.php */

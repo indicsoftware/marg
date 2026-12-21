@@ -639,9 +639,133 @@ final class ProductPresenter {
 						$out['year'] = $m[1];
 					}
 				}
+
+				if ( '' === $out['year'] ) {
+					$group_year  = self::str( self::group( $mag, 'magazine_details' )['year'] ?? '' );
+					$legacy_year = '' !== $group_year ? $group_year : self::str( get_post_meta( $mag, 'magazine_details_year', true ) );
+					if ( '' !== $legacy_year && preg_match( '/\b(1[89]\d{2}|20\d{2})\b/', $legacy_year, $m ) ) {
+						$out['year'] = $m[1];
+					}
+				}
 				return $out;
 			}
 		);
+	}
+
+	/**
+	 * Parse a DOI URL, prefixed DOI ("doi:10..."), or bare DOI ("10.xxxx/...") into normalized parts.
+	 *
+	 * @param string $raw Raw DOI string.
+	 * @return array{raw:string, id:string, url:string}
+	 */
+	public static function parse_doi( $raw ) {
+		$raw = self::str( $raw );
+		if ( '' === $raw ) {
+			return array(
+				'raw' => '',
+				'id'  => '',
+				'url' => '',
+			);
+		}
+
+		$candidate = preg_replace( '#^https?://(?:dx\.)?doi\.org/#i', '', $raw );
+		$candidate = preg_replace( '#^doi:\s*#i', '', (string) $candidate );
+		$candidate = trim( (string) $candidate );
+
+		if ( preg_match( '/^10\.\d{4,9}\/\S+$/', $candidate ) ) {
+			return array(
+				'raw' => $raw,
+				'id'  => $candidate,
+				'url' => 'https://doi.org/' . $candidate,
+			);
+		}
+
+		$url = esc_url_raw( $raw, array( 'http', 'https' ) );
+		return array(
+			'raw' => $raw,
+			'id'  => '',
+			'url' => is_string( $url ) ? $url : '',
+		);
+	}
+
+	/**
+	 * Normalized Crossref DOI for an article.
+	 *
+	 * @param int|\WP_Post|\WC_Product|null $p Article reference.
+	 * @return array{raw:string, id:string, url:string}
+	 */
+	public static function doi( $p = null ) {
+		$id = self::id( $p );
+		if ( 'article' !== self::type( $id ) ) {
+			return self::parse_doi( '' );
+		}
+		$raw = self::str( self::group( $id, 'article_details' )['doi_link'] ?? '' );
+		if ( '' === $raw ) {
+			$raw = self::str( get_post_meta( $id, 'article_details_doi_link', true ) );
+		}
+		return self::parse_doi( $raw );
+	}
+
+	/**
+	 * Global + per-issue Print and Digital ISSNs.
+	 *
+	 * Pass a magazine or article reference to include issue-level overrides, or 0/null
+	 * outside a magazine/article to read Global Settings defaults.
+	 *
+	 * @param int|\WP_Post|\WC_Product|null $p Optional product reference.
+	 * @return array{print:string, digital:string, all:string[]}
+	 */
+	public static function issns( $p = null ) {
+		$mag = null !== $p ? self::issue_id( self::id( $p ) ) : 0;
+		return self::memo(
+			"issns:{$mag}",
+			static function () use ( $mag ) {
+				$global = self::memo(
+					'global_issn',
+					static function () {
+						$data = self::field( 'issn', 'option' );
+						return is_array( $data ) ? $data : array();
+					}
+				);
+
+				$print   = self::str( $global['print'] ?? '' );
+				$digital = self::str( $global['digital'] ?? '' );
+
+				if ( $mag > 0 ) {
+					$group       = self::group( $mag, 'magazine_details' );
+					$issue_print = self::str( self::dig( $group, array( 'print_details', 'issn' ) ) );
+					$issue_dig   = self::str( self::dig( $group, array( 'digital_details', 'issn' ) ) );
+					if ( '' !== $issue_print ) {
+						$print = $issue_print;
+					}
+					if ( '' !== $issue_dig ) {
+						$digital = $issue_dig;
+					}
+				}
+
+				$all = array_values( array_unique( array_filter( array( $print, $digital ), 'strlen' ) ) );
+
+				return array(
+					'print'   => $print,
+					'digital' => $digital,
+					'all'     => $all,
+				);
+			}
+		);
+	}
+
+	/**
+	 * Magazine print length (total page count), or null when unset.
+	 *
+	 * @param int|\WP_Post|\WC_Product|null $p Magazine reference.
+	 * @return int|null
+	 */
+	public static function print_length( $p = null ) {
+		$id = self::id( $p );
+		if ( 'magazine' !== self::type( $id ) ) {
+			return null;
+		}
+		return self::positive_int( self::group( $id, 'magazine_details' )['print_length'] ?? null );
 	}
 
 	/**
